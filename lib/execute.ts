@@ -1,6 +1,8 @@
 import type { RunFunction, ProcessingContext } from '@data-fair/lib-common-types/processings.js'
 import type { ProcessingConfig } from '#types/processingConfig/index.ts'
 
+type DatasetRef = { id: string, title: string }
+
 /**
  * True when an interruption is requested for this processing.
  * This is set by the `stop` function, which is called when the processing is stopped.
@@ -13,9 +15,8 @@ export const run: RunFunction<ProcessingConfig> = async (context) => {
   await log.info('Context (log in extra)', context)
 
   if (processingConfig.delay) await applyDelay(context)
-  if (shouldBeStopped) return // If the processing should be stopped, we return early to stop it gracefully
+  if (shouldBeStopped) return
 
-  // To test error handling in processings
   if (processingConfig.throwError) {
     throw new Error('Intentional error during processing execution')
   }
@@ -23,15 +24,15 @@ export const run: RunFunction<ProcessingConfig> = async (context) => {
   await sendTestMail(context)
   if (shouldBeStopped) return
 
-  let dataset
-  if (processingConfig.datasetMode === 'create') dataset = await createDataset(context)
-  else if (processingConfig.datasetMode === 'update') dataset = await checkDataset(context)
+  const datasets = await resolveDatasets(context)
   if (shouldBeStopped) return
 
   await testLogProgress(context)
   if (shouldBeStopped) return
 
-  await addLine(context, dataset.id)
+  for (const dataset of datasets) {
+    await addLine(context, dataset.id)
+  }
 
   if (processingConfig.deleteOnComplete) return { deleteOnComplete: true as const }
 }
@@ -55,7 +56,6 @@ const applyDelay = async ({ processingConfig, log }: ProcessingContext<Processin
   await log.step('Applying delay')
   await log.info(`Pausing for ${processingConfig.delay} second(s) ...`)
 
-  // Check each second if the processing should be shouldBeStopped, to be able to stop it during the delay
   for (let i = 0; i < (processingConfig.delay || 0); i++) {
     await new Promise(resolve => setTimeout(resolve, 1000))
     if (shouldBeStopped && !processingConfig.ignoreStop) {
@@ -66,7 +66,6 @@ const applyDelay = async ({ processingConfig, log }: ProcessingContext<Processin
 
 /**
  * Sends a test email if the configuration provides it (`email.from` and `email.to` fields filled in).
- * Builds a simple email with an attachment and sends it via the processing mail service.
  */
 const sendTestMail = async ({ processingConfig, log, sendMail }: ProcessingContext<ProcessingConfig>) => {
   if (!processingConfig.email?.to || !processingConfig.email?.from) return
@@ -84,43 +83,87 @@ const sendTestMail = async ({ processingConfig, log, sendMail }: ProcessingConte
 }
 
 /**
- * Creates a new REST dataset with the title and schema defined in the config.
- * Updates the config with the id and title of the created dataset for future runs.
+ * Creates or checks datasets according to the current config.
+ * - In 'create' mode, creates 1 dataset (or 3 if `multipleDatasets` is true) and patches the
+ *   config to switch to 'update' with the right `dataset` or `datasets` field populated, and
+ *   the unused counterpart explicitly cleared for consistency.
+ * - In 'update' mode, verifies that each configured dataset exists.
  */
-const createDataset = async ({ processingConfig, secrets, processingId, axios, log, patchConfig }: ProcessingContext<ProcessingConfig>) => {
-  await log.step('Creating dataset')
+const resolveDatasets = async (context: ProcessingContext<ProcessingConfig>): Promise<DatasetRef[]> => {
+  const { processingConfig, patchConfig } = context
+
+  if (processingConfig.datasetMode === 'create') {
+    const baseTitle = processingConfig.datasetTitle as string
+    if (processingConfig.multipleDatasets) {
+      const created: DatasetRef[] = []
+      for (let i = 0; i < 3; i++) {
+        created.push(await createDataset(context, `${baseTitle} ${i + 1}`))
+      }
+      await patchConfig({ datasetMode: 'update', datasets: created, dataset: undefined } as any)
+      return created
+    } else {
+      const dataset = await createDataset(context, baseTitle)
+      await patchConfig({ datasetMode: 'update', dataset, datasets: undefined } as any)
+      return [dataset]
+    }
+  }
+
+  if (processingConfig.datasetMode === 'update') {
+    if (processingConfig.multipleDatasets) {
+      const refs = (processingConfig.datasets ?? []) as DatasetRef[]
+      const result: DatasetRef[] = []
+      for (const ref of refs) {
+        result.push(await checkDataset(context, ref))
+      }
+      return result
+    } else {
+      return [await checkDataset(context, processingConfig.dataset as DatasetRef)]
+    }
+  }
+
+  return []
+}
+
+/**
+ * Creates a new REST dataset with the given title.
+ */
+const createDataset = async (
+  { processingConfig, secrets, processingId, axios, log }: ProcessingContext<ProcessingConfig>,
+  title: string
+): Promise<DatasetRef> => {
+  await log.step(`Creating dataset "${title}"`)
   const dataset = (await axios.post('api/v1/datasets', {
-    title: processingConfig.dataset.title,
+    title,
     description: secrets?.secretField ?? processingConfig.secretField ?? '',
     isRest: true,
     schema: [{ key: 'message', type: 'string' }],
     extras: { processingId }
   })).data
   await log.info(`Dataset created, id="${dataset.id}", title="${dataset.title}"`)
-  await patchConfig({ datasetMode: 'update', dataset: { id: dataset.id, title: dataset.title } })
-  return dataset
+  return { id: dataset.id, title: dataset.title }
 }
 
 /**
- * Checks that the configured dataset exists and returns its information.
+ * Checks that a dataset exists and returns its info.
  * Updates its description with the secret if it has changed.
- * Throws an error if the dataset is not found.
  */
-const checkDataset = async ({ processingConfig, secrets, axios, log }: ProcessingContext<ProcessingConfig>) => {
-  await log.step('Checking dataset')
-  const dataset = (await axios.get(`api/v1/datasets/${processingConfig.dataset.id}`)).data
-  if (!dataset) throw new Error(`Dataset not found, id="${processingConfig.dataset.id}"`)
+const checkDataset = async (
+  { secrets, axios, log }: ProcessingContext<ProcessingConfig>,
+  ref: DatasetRef
+): Promise<DatasetRef> => {
+  await log.step(`Checking dataset "${ref.title || ref.id}"`)
+  const dataset = (await axios.get(`api/v1/datasets/${ref.id}`)).data
+  if (!dataset) throw new Error(`Dataset not found, id="${ref.id}"`)
   await log.info(`Dataset exists, id="${dataset.id}", title="${dataset.title}"`)
   if (secrets?.secretField) {
     await log.step('Updating secret')
     await axios.patch(`api/v1/datasets/${dataset.id}`, { description: secrets.secretField })
   }
-  return dataset
+  return { id: dataset.id, title: dataset.title }
 }
 
 /**
  * Tests the progress log system by simulating a long task over 100 steps.
- * Each step takes 100ms, preceded by an initial 2s delay, with stop check at each iteration.
  */
 const testLogProgress = async ({ log }: ProcessingContext<ProcessingConfig>) => {
   await log.task('Task with progress')
@@ -135,11 +178,9 @@ const testLogProgress = async ({ log }: ProcessingContext<ProcessingConfig>) => 
 
 /**
  * Adds or updates the welcome line in the dataset.
- * The message is the concatenation of the plugin message and the config message.
- * Waits for the dataset finalization to complete via websocket before returning.
  */
 const addLine = async ({ pluginConfig, processingConfig, axios, log, ws }: ProcessingContext<ProcessingConfig>, datasetId: string) => {
-  await log.step('Writing welcome message')
+  await log.step(`Writing welcome message in ${datasetId}`)
   await axios.put(`api/v1/datasets/${datasetId}/lines/hello`, {
     message: pluginConfig.pluginMessage + ' ' + processingConfig.message
   })

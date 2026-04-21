@@ -10,68 +10,115 @@
       "title": "Jeu de données",
       "default": {
         "datasetMode": "create",
-        "dataset": {
-          "id": "",
-          "title": "Hello world "
-        }
+        "datasetTitle": "Hello world "
       },
       "oneOf": [
         {
           "title": "Créer un jeu de données",
-          "required": ["dataset"],
+          "required": ["datasetTitle"],
           "properties": {
             "datasetMode": {
               "type": "string",
               "const": "create",
               "title": "Action"
             },
-            "dataset": {
-              "type": "object",
-              "required": [
-                "title"
-              ],
-              "properties": {
-                "title": {
-                  "type": "string",
-                  "title": "Titre",
-                  "default": "Hello world "
-                }
-              }
+            "datasetTitle": {
+              "type": "string",
+              "title": "Titre du jeu de données à créer",
+              "default": "Hello world "
+            },
+            "multipleDatasets": {
+              "type": "boolean",
+              "title": "Créer plusieurs jeux de données",
+              "description": "Cette option permet de créer 3 jeux de données au lieu d'un seul, le titre aura comme suffix 1, 2 et 3",
+              "default": false
             }
           }
         },
         {
           "title": "Mettre à jour un jeu de données",
-          "required": ["dataset"],
           "properties": {
             "datasetMode": {
               "type": "string",
               "const": "update"
-            },
-            "dataset": {
-              "type": "object",
-              "title": "Jeu de données",
+            }
+          },
+          "oneOf": [
+            {
+              "title": "Jeu de données unique",
+              "required": ["dataset"],
               "properties": {
-                "id": {
-                  "type": "string",
-                  "title": "Identifiant"
+                "multipleDatasets": {
+                  "type": "boolean",
+                  "const": false
                 },
-                "title": {
-                  "type": "string",
-                  "title": "Titre"
+                "dataset": {
+                  "type": "object",
+                  "title": "Jeu de données à mettre à jour",
+                  "layout": {
+                    "getItems": {
+                      "url": "${context.dataFairUrl}/api/v1/datasets?select=id,title&${context.ownerFilter}&raw=true",
+                      "qSearchParam": "q",
+                      "itemsResults": "data.results",
+                      "itemTitle": "item.title",
+                      "itemKey": "item.id"
+                    }
+                  },
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "title": "Identifiant"
+                    },
+                    "title": {
+                      "type": "string",
+                      "title": "Titre du jeu de données à mettre à jour"
+                    }
+                  }
                 }
-              },
-              "layout": {
-                "getItems": {
-                  "url": "${context.dataFairUrl}/api/v1/datasets?select=id,title&${context.ownerFilter}&raw=true",
-                  "qSearchParam": "q",
-                  "itemsResults": "results",
-                  "itemTitle": "item.title",
-                  "itemKey": "item.id"
+              }
+            },
+            {
+              "title": "Plusieurs jeux de données",
+              "required": ["datasets"],
+              "properties": {
+                "multipleDatasets": {
+                  "type": "boolean",
+                  "const": true
+                },
+                "datasets": {
+                  "type": "array",
+                  "title": "Jeux de données à mettre à jour",
+                  "layout": {
+                    "comp": "list",
+                    "listEditMode": "inline",
+                    "messages": {
+                      "addItem": "Ajouter un jeu de données"
+                    }
+                  },
+                  "items": {
+                    "type": "object",
+                    "layout": {
+                      "getItems": {
+                        "url": "${context.dataFairUrl}/api/v1/datasets?select=id,title&${context.ownerFilter}&raw=true",
+                        "qSearchParam": "q",
+                        "itemsResults": "data.results",
+                        "itemTitle": "item.title",
+                        "itemKey": "item.id"
+                      }
+                    },
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "title": {
+                        "type": "string"
+                      }
+                    }
+                  }
                 }
               }
             }
-          }
+          ]
         }
       ]
     },

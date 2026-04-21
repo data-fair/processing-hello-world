@@ -23,7 +23,7 @@ describe('Hello world processing', () => {
       pluginConfig: { pluginMessage: 'Hello' },
       processingConfig: {
         datasetMode: 'create',
-        dataset: { title: 'Hello world test' },
+        datasetTitle: 'Hello world test',
         message: 'world test !',
         delay: 1
       }
@@ -37,7 +37,7 @@ describe('Hello world processing', () => {
   it('should use secrets', async function () {
     const processingConfig: ProcessingConfig = {
       datasetMode: 'create',
-      dataset: { title: 'Hello world test' },
+      datasetTitle: 'Hello world test',
       message: 'world test !',
       delay: 1,
       secretField: 'Texte secret'
