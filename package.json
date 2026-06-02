@@ -7,6 +7,7 @@
   "scripts": {
     "lint": "eslint .",
     "lint-fix": "eslint --fix .",
+    "prepare": "husky || true",
     "build-types": "export NODE_OPTIONS='--experimental-strip-types' && df-build-types ./",
     "test-base": "NODE_ENV=test node --experimental-strip-types --test-force-exit --test-concurrency=1 --test --test-reporter=spec --test-reporter-destination=stdout",
     "test": "npm run test-base test-it/*.ts"
@@ -22,8 +23,7 @@
   "keywords": [
     "data-fair-processings-plugin"
   ],
-  "author": "Alban Mouton <alban.mouton@gmail.com>",
-  "license": "MIT",
+  "license": "AGPL-3.0-only",
   "bugs": {
     "url": "https://github.com/data-fair/processing-hello-world/issues"
   },
@@ -31,7 +31,7 @@
   "devDependencies": {
     "@commitlint/cli": "^19.8.1",
     "@commitlint/config-conventional": "^19.8.1",
-    "@data-fair/lib-common-types": "^1.20.0",
+    "@data-fair/lib-common-types": "^1.20.6",
     "@data-fair/lib-processing-dev": "^0.2.0",
     "@data-fair/lib-types-builder": "^1.7.0",
     "config": "^4.4.1",
@@ -43,7 +43,6 @@
     "ws": "^8.19.0"
   },
   "files": [
-    "plugin-config-schema.json",
     "processing-config-schema.json",
     "./lib/**/*"
   ],
