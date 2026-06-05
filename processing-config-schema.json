@@ -156,6 +156,11 @@
         "deleteOnComplete": {
           "type": "boolean",
           "title": "Supprimer cet execution une fois terminée (utilisé pour tester l'auto suppression)"
+        },
+        "manyLogs": {
+          "type": "boolean",
+          "title": "Générer de nombreux logs pour tester l'auto-scroll",
+          "description": "Émet un grand nombre de lignes de log réparties sur plusieurs étapes, progressivement, pour tester le défilement automatique du journal d'exécution."
         }
       }
     },

@@ -14,6 +14,9 @@ export const run: RunFunction<ProcessingConfig> = async (context) => {
   await log.step('Starting processing')
   await log.info('Context (log in extra)', context)
 
+  if (processingConfig.manyLogs) await generateManyLogs(context)
+  if (shouldBeStopped) return
+
   if (processingConfig.delay) await applyDelay(context)
   if (shouldBeStopped) return
 
@@ -60,6 +63,25 @@ const applyDelay = async ({ processingConfig, log }: ProcessingContext<Processin
     await new Promise(resolve => setTimeout(resolve, 1000))
     if (shouldBeStopped && !processingConfig.ignoreStop) {
       return await log.warning('Gracefully interrupted during wait')
+    }
+  }
+}
+
+/**
+ * Emits a large number of log lines, spread over several steps, to exercise the
+ * run log's stick-to-bottom autoscroll. Each new step collapses the previous one
+ * in the UI (the log shrinks), which is exactly the case that used to break
+ * following — useful to check there is no regression.
+ */
+const generateManyLogs = async ({ log }: ProcessingContext<ProcessingConfig>) => {
+  const steps = 4
+  const linesPerStep = 80
+  for (let s = 1; s <= steps; s++) {
+    await log.step(`Generating logs — batch ${s}/${steps} (auto-scroll test)`)
+    for (let i = 1; i <= linesPerStep; i++) {
+      if (shouldBeStopped) return
+      await log.info(`Batch ${s} — log line ${i}/${linesPerStep}: lorem ipsum dolor sit amet, consectetur adipiscing elit`)
+      await new Promise(resolve => setTimeout(resolve, 40))
     }
   }
 }
